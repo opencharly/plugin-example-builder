@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/opencharly/sdk/deploykit"
 	"github.com/opencharly/sdk/kit"
 	pb "github.com/opencharly/spec/proto"
 	"github.com/opencharly/spec/spec"
@@ -31,5 +32,35 @@ func TestInvokeStampsOutputDiscriminator(t *testing.T) {
 	}
 	if reply.Stage == "" {
 		t.Error("the example must still splice its stage")
+	}
+}
+
+// TestOutputDiscriminatorCandidates is the R12 candidate round, run against the REAL host
+// validator (deploykit.ValidateBuilderResolveReply) over this builder's actual reply with each
+// closed-set discriminator. Only `files` validates: the reply carries copy_artifacts and no
+// package, and it has no inline_fragment.
+func TestOutputDiscriminatorCandidates(t *testing.T) {
+	base := spec.BuilderResolveReply{
+		Stage:         "FROM scratch\n",
+		CopyArtifacts: []string{"COPY --from=x /a /b"},
+	}
+	passing := 0
+	for _, out := range []string{kit.BuilderOutputPackage, kit.BuilderOutputFiles, kit.BuilderOutputInline} {
+		r := base
+		r.Output = out
+		err := deploykit.ValidateBuilderResolveReply("examplebuilder", r)
+		verdict := "ACCEPTED"
+		if err != nil {
+			verdict = "refused: " + err.Error()
+		} else {
+			passing++
+		}
+		t.Logf("candidate %q -> %s", out, verdict)
+	}
+	if passing != 1 {
+		t.Fatalf("%d discriminators validate this reply; exactly one shape is correct", passing)
+	}
+	if err := deploykit.ValidateBuilderResolveReply("examplebuilder", spec.BuilderResolveReply{Output: kit.BuilderOutputFiles, Stage: base.Stage, CopyArtifacts: base.CopyArtifacts}); err != nil {
+		t.Fatalf("the stamped reply is refused by the host validator: %v", err)
 	}
 }
