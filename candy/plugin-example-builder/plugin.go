@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 
 	"github.com/opencharly/sdk"
+	"github.com/opencharly/sdk/kit"
 	pb "github.com/opencharly/spec/proto"
 	"github.com/opencharly/spec/spec"
 )
@@ -61,6 +62,11 @@ func (provider) Invoke(_ context.Context, req *pb.InvokeRequest) (*pb.InvokeRepl
 		return &pb.InvokeReply{ResultJson: []byte("{}")}, nil
 	}
 	j, err := json.Marshal(spec.BuilderResolveReply{
+		// The reply's shape discriminator (opencharly/sdk#615). The host refuses a builder
+		// reply without one, because a decodable-but-shapeless reply was the defect that
+		// shipped an image from a payload-less builder. This builder contributes a spliced
+		// stage plus COPY --from artifacts, so its output is `files`.
+		Output:        kit.BuilderOutputFiles,
 		Stage:         "FROM quay.io/fedora/fedora-minimal:43 AS examplebuilder-stage\nRUN echo built > /built.txt\n",
 		CopyArtifacts: []string{"COPY --from=examplebuilder-stage /built.txt /opt/examplebuilder-artifact"},
 	})
